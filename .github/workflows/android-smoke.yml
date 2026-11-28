@@ -48,7 +48,7 @@ jobs:
             adb shell am start -W -n de.grit.teaser/de.grit.teaser.MainActivity
             sleep 20
             adb logcat -d > logcat.txt || true
-            grep -n -A 30 -E "FATAL EXCEPTION|AndroidRuntime" logcat.txt || echo "KEIN ABSTURZ GEFUNDEN"
-            adb shell pidof de.grit.teaser.test || echo "TEST-APP LAEUFT NICHT"
-            adb shell pidof de.grit.teaser || echo "GRIT-APP LAEUFT NICHT"
-            grep -E "de.grit|chromium" logcat.txt | tail -60 || true
+            ! grep -n -A 30 "AndroidRuntime: Process: de.grit" logcat.txt
+            adb shell pidof de.grit.teaser.test
+            adb shell pidof de.grit.teaser
+            adb shell dumpsys jobscheduler | grep -c "de.grit.teaser/.TeaserJob"

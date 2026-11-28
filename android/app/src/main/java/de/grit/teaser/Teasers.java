@@ -40,12 +40,18 @@ final class Teasers {
     /** Alle 15 Minuten im Hintergrund nachsehen (Android legt den genauen Zeitpunkt fest). */
     static void schedule(Context c) {
         JobScheduler js = c.getSystemService(JobScheduler.class);
-        if (js == null || js.getPendingJob(JOB_ID) != null) return;
-        js.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(c, TeaserJob.class))
+        if (js == null) return;
+        try {
+            if (js.getPendingJob(JOB_ID) != null) return;
+            js.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(c, TeaserJob.class))
                 .setPeriodic(15 * 60 * 1000L)
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setPersisted(true)
                 .build());
+        } catch (RuntimeException e) {
+            // Ohne Hintergrundprüfung läuft die App trotzdem; nie deswegen abstürzen.
+            android.util.Log.w("Teasers", "Job nicht geplant", e);
+        }
     }
 
     /**
