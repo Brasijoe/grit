@@ -40,12 +40,18 @@ final class Teasers {
     /** Alle 15 Minuten im Hintergrund nachsehen (Android legt den genauen Zeitpunkt fest). */
     static void schedule(Context c) {
         JobScheduler js = c.getSystemService(JobScheduler.class);
-        if (js == null || js.getPendingJob(JOB_ID) != null) return;
-        js.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(c, TeaserJob.class))
+        if (js == null) return;
+        try {
+            if (js.getPendingJob(JOB_ID) != null) return;
+            js.schedule(new JobInfo.Builder(JOB_ID, new ComponentName(c, TeaserJob.class))
                 .setPeriodic(15 * 60 * 1000L)
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setPersisted(true)
                 .build());
+        } catch (RuntimeException e) {
+            // Ohne Hintergrundprüfung läuft die App trotzdem; nie deswegen abstürzen.
+            android.util.Log.w("Teasers", "Job nicht geplant", e);
+        }
     }
 
     /**
@@ -80,7 +86,11 @@ final class Teasers {
                 try { t = decrypt(arr.getString(i)); } catch (Exception e) { continue; }
                 String uid = t.optString("uid", arr.getString(i));
                 now.add(uid);
-                if (notify && !first && !seen.contains(uid)) show(c, Integer.parseInt(id), uid, t.optString("text"));
+                if (notify && !first && !seen.contains(uid)) {
+                    String text = t.optString("text", "");
+                    if (text.isEmpty()) text = "Schau gleich in die App 👀";
+                    show(c, Integer.parseInt(id), uid, text);
+                }
             }
         }
         p.edit().putStringSet("seen", now).putBoolean("init", true).apply();

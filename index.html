@@ -113,7 +113,11 @@ h1 em { color: var(--berry); }
 .seal { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--berry); color: var(--paper); }
 .notfound { margin-top: 32px; }
 .teaser { padding: 28px clamp(20px, 5vw, 48px); border-bottom: 1px solid var(--line); }
-.teaser p + p { margin-top: 14px; }
+.teaser p + p, .teaser .rich + p, .teaser p + .rich, .teaser .rich + .rich { margin-top: 14px; }
+.rich { width: 100%; max-width: 460px; margin-top: 10px; border-radius: 16px; overflow: hidden; background: var(--line); }
+.rich iframe { display: block; width: 100%; height: 100%; border: 0; }
+.rich-wait { width: 100%; height: 100%; animation: richpulse 1.4s ease-in-out infinite; background: var(--line); }
+@keyframes richpulse { 50% { opacity: .5; } }
 .teaser p { font-family: var(--display); font-style: italic; font-size: clamp(1.3rem, 4vw, 1.7rem); line-height: 1.3; margin: 6px 0 0; max-width: 40ch; white-space: pre-line; }
 .tteaser { font-family: var(--display); font-style: italic; font-size: 1.05rem; line-height: 1.3; color: var(--berry); }
 .lock .hint { color: var(--muted); max-width: 46ch; margin: 0; }
@@ -214,11 +218,47 @@ async function loadTeasers() {
     const enc = await res.json(), next = {};
     for (const [id, list] of Object.entries(enc)) {
       for (const secret of [].concat(list)) {
-        try { const d = await decrypt(secret, appKey); if (d.text) (next[id] = next[id] || []).push(d.text); } catch (e) {}
+        try {
+          const d = await decrypt(secret, appKey);
+          if (d.text || d.rich) (next[id] = next[id] || []).push({ text: d.text || "", rich: d.rich ? d.uid : null, ratio: d.ratio || "" });
+        } catch (e) {}
       }
     }
     if (JSON.stringify(next) !== JSON.stringify(TEASERS)) { TEASERS = next; refresh(); }
   } catch (e) {}
+}
+
+/* Teaser mit Bild/Animation: eigene verschlüsselte Datei inhalte/UID.json,
+   wird in einem abgeschotteten Rahmen (sandbox) angezeigt. */
+const RICH = {};
+async function richHtml(uid) {
+  if (RICH[uid]) return RICH[uid];
+  const res = await fetch("inhalte/" + uid + ".json?t=" + Date.now(), { cache: "no-store" });
+  if (!res.ok) throw new Error("fehlt");
+  const d = await decrypt((await res.json()).v, appKey);
+  return (RICH[uid] = d.html);
+}
+function richBox(t) {
+  const ratio = /^\d+(\.\d+)?\s*\/\s*\d+(\.\d+)?$/.test(t.ratio) ? t.ratio : "4 / 5";
+  return `<div class="rich" data-uid="${esc(t.rich)}" style="aspect-ratio:${ratio}"><div class="rich-wait"></div></div>`;
+}
+function mountRich() {
+  document.querySelectorAll(".rich[data-uid]:not([data-done])").forEach(async el => {
+    el.dataset.done = "1";
+    try {
+      const html = await richHtml(el.dataset.uid);
+      const f = document.createElement("iframe");
+      f.setAttribute("sandbox", "allow-scripts");
+      f.setAttribute("allow", "autoplay");
+      f.setAttribute("title", "Teaser");
+      f.srcdoc = html;
+      el.replaceChildren(f);
+    } catch (e) { el.remove(); }
+  });
+}
+function lastTeaserText(id) {
+  const list = TEASERS[id], t = list[list.length - 1];
+  return t.text || "Neuer Teaser – schau rein!";
 }
 
 function renderHome() {
@@ -252,7 +292,7 @@ function renderHome() {
           <div class="tbody">
             <div class="tdate">${fmtDate(ev)}</div>
             <div class="tmeta">${group(ev)}${dauer(ev)}</div>
-            ${tease ? `<div class="tteaser">${esc(TEASERS[ev.id][TEASERS[ev.id].length - 1])}</div>` : ""}
+            ${tease ? `<div class="tteaser">${esc(lastTeaserText(ev.id))}</div>` : ""}
             <span class="status ${ready || tease ? "open" : ""}">${label}</span>
           </div></a></li>`;
       }).join("")}
@@ -305,10 +345,11 @@ function renderEvent(i, key) {
         <div class="fact"><div class="k">Wer ist dabei</div>${group(ev)}</div>
         ${(ev.dauer || []).length ? `<div class="fact"><div class="k">Dauer</div>${dauer(ev)}</div>` : ""}
       </div>
-      ${teaserVisible(ev) ? `<div class="teaser"><div class="k eyebrow">Teaser</div>${TEASERS[ev.id].map(t => `<p>${esc(t)}</p>`).join("")}</div>` : ""}
+      ${teaserVisible(ev) ? `<div class="teaser"><div class="k eyebrow">Teaser</div>${TEASERS[ev.id].map(t => (t.rich ? richBox(t) : "") + (t.text ? `<p>${esc(t.text)}</p>` : "")).join("")}</div>` : ""}
       <div id="slot"></div>
     </article>`;
   detailsBox(ev, key, token);
+  mountRich();
 }
 
 function parseHash() {
@@ -326,7 +367,15 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) load
 takeAppKey();
 route();
 loadTeasers();
-setInterval(() => { refresh(); loadTeasers(); }, 60000);
+/* Jede Minute: Countdown auffrischen, ohne laufende Teaser-Animationen neu zu starten. */
+function tick() {
+  const h = parseHash();
+  if (!h) return renderHome();
+  const i = EVENTS.findIndex(e => e.id === h.id);
+  if (EVENTS[i] && current.i === i && document.getElementById("slot")) detailsBox(EVENTS[i], h.key, current.token);
+  else refresh();
+}
+setInterval(() => { tick(); loadTeasers(); }, 60000);
 </script>
 </body>
 </html>
