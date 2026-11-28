@@ -215,6 +215,7 @@ function render() {
             ${on ? `<button class="ghost" data-act="unrelease" data-ev="${ev.id}" data-uid="${d.uid}">Zurückziehen</button>`
                  : `<button class="primary" data-act="release" data-ev="${ev.id}" data-uid="${d.uid}">Freigeben</button>
                     <button class="test" data-act="test" data-ev="${ev.id}" data-uid="${d.uid}">${t ? "Erneut testen" : "Test"}</button>
+                    ${t ? `<button class="ghost" data-act="untest" data-ev="${ev.id}" data-uid="${d.uid}">Aus Test nehmen</button>` : ""}
                     <button class="ghost" data-act="delete" data-ev="${ev.id}" data-uid="${d.uid}">Löschen</button>`}
           </div></div>`;
       }).join("")}
@@ -252,6 +253,7 @@ $("list").addEventListener("click", e => {
     return run(at ? "Wird geplant …" : "Wird freigegeben …", async () => { await saveDrafts(); await publish(F.live, id, d, true, at); await load(); },
       at ? `Geplant ✓ Grit sieht ihn ab ${fmtAt(at)}, die Benachrichtigung kommt meist innerhalb von 15–20 Minuten danach.` : "Freigegeben ✓ Grit bekommt ihn meist innerhalb von 15–20 Minuten.");
   }
+  if (act === "untest") return run("Nimmt aus der Test-App …", async () => { await publish(F.test, id, d, false); await load(); }, "Aus der Test-App genommen ✓ Der Entwurf bleibt.");
   if (act === "unrelease") return run("Wird zurückgezogen …", async () => { await publish(F.live, id, d, false); await load(); }, "Zurückgezogen ✓ (eine schon gezeigte Benachrichtigung bleibt auf ihrem Handy)");
 });
 
