@@ -77,6 +77,9 @@ h1 em { color: var(--berry); }
 .tpeople { font-size: .92rem; color: var(--muted); }
 .status { justify-self: start; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
 .status.open { border-color: var(--berry); color: var(--berry); }
+.status.fresh { background: var(--berry); color: #fff; animation: freshpulse 1.6s ease-in-out infinite; }
+@keyframes freshpulse { 50% { transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .status.fresh { animation: none; } }
 .sign { margin-top: 56px; font-family: var(--display); font-style: italic; font-size: 1.5rem; color: var(--muted); }
 
 /* Event page */
@@ -221,7 +224,7 @@ async function loadTeasers() {
         try {
           const d = await decrypt(secret, appKey);
           if (d.at && Date.parse(d.at) > Date.now()) continue; /* geplant, noch nicht dran */
-          if (d.text || d.rich) (next[id] = next[id] || []).push({ text: d.text || "", rich: d.rich ? d.uid : null, ratio: d.ratio || "" });
+          if (d.text || d.rich) (next[id] = next[id] || []).push({ uid: d.uid || "", text: d.text || "", rich: d.rich ? d.uid : null, ratio: d.ratio || "" });
         } catch (e) {}
       }
     }
@@ -257,6 +260,14 @@ function mountRich() {
     } catch (e) { el.remove(); }
   });
 }
+/* "Neu"-Markierung: Teaser, die auf diesem Gerät noch nicht angesehen wurden. */
+const SEEN_STORE = "grit-seen-teaser";
+function seenSet() { try { return new Set(JSON.parse(localStorage.getItem(SEEN_STORE) || "[]")); } catch (e) { return new Set(); } }
+function hasNew(id) { const seen = seenSet(); return (TEASERS[id] || []).some(t => t.uid && !seen.has(t.uid)); }
+function markSeen(id) {
+  const seen = seenSet(); (TEASERS[id] || []).forEach(t => t.uid && seen.add(t.uid));
+  try { localStorage.setItem(SEEN_STORE, JSON.stringify([...seen])); } catch (e) {}
+}
 function lastTeaserText(id) {
   const list = TEASERS[id], t = list[list.length - 1];
   return t.text || "Neuer Teaser – schau rein!";
@@ -287,14 +298,15 @@ function renderHome() {
     <ol class="months">
       ${EVENTS.map((ev, i) => {
         const ready = dateReached(ev) && ev.secret, tease = teaserVisible(ev);
-        const label = ready ? "QR-Code scannen" : tease ? "Teaser da" : "Noch geheim";
+        const fresh = tease && hasNew(ev.id);
+        const label = ready ? "QR-Code scannen" : fresh ? "✨ Neuer Teaser" : tease ? "Teaser da" : "Noch geheim";
         return `<li><a class="ticket" href="#monat-${ev.id}">
           <div class="stub"><span class="lbl">Monat</span><span class="n">${i + 1}</span></div>
           <div class="tbody">
             <div class="tdate">${fmtDate(ev)}</div>
             <div class="tmeta">${group(ev)}${dauer(ev)}</div>
             ${tease ? `<div class="tteaser">${esc(lastTeaserText(ev.id))}</div>` : ""}
-            <span class="status ${ready || tease ? "open" : ""}">${label}</span>
+            <span class="status ${ready || tease ? "open" : ""} ${fresh ? "fresh" : ""}">${label}</span>
           </div></a></li>`;
       }).join("")}
     </ol>
@@ -351,6 +363,7 @@ function renderEvent(i, key) {
     </article>`;
   detailsBox(ev, key, token);
   mountRich();
+  if (teaserVisible(ev)) markSeen(ev.id);
 }
 
 function parseHash() {

@@ -75,7 +75,7 @@ final class Teasers {
         SharedPreferences p = c.getSharedPreferences("teaser", Context.MODE_PRIVATE);
         boolean first = !p.getBoolean("init", false);
         Set<String> seen = new HashSet<>(p.getStringSet("seen", new HashSet<>()));
-        Set<String> now = new HashSet<>();
+        Set<String> now = new HashSet<>(), planned = new HashSet<>();
         Iterator<String> it = all.keys();
         while (it.hasNext()) {
             String id = it.next();
@@ -84,21 +84,39 @@ final class Teasers {
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject t;
                 try { t = decrypt(arr.getString(i)); } catch (Exception e) { continue; }
-                String at = t.optString("at", "");
-                if (!at.isEmpty()) {
-                    try { if (java.time.Instant.parse(at).isAfter(java.time.Instant.now())) continue; }
-                    catch (Exception ignored) { /* unlesbarer Zeitpunkt: sofort zeigen */ }
-                }
                 String uid = t.optString("uid", arr.getString(i));
-                now.add(uid);
-                if (notify && !first && !seen.contains(uid)) {
-                    String text = t.optString("text", "");
-                    if (text.isEmpty()) text = "Schau gleich in die App 👀";
-                    show(c, Integer.parseInt(id), uid, text);
+                String text = t.optString("text", "");
+                int month = Integer.parseInt(id);
+                long atMs = 0;
+                try { String at = t.optString("at", ""); if (!at.isEmpty()) atMs = java.time.Instant.parse(at).toEpochMilli(); }
+                catch (Exception ignored) { /* unlesbarer Zeitpunkt: sofort zeigen */ }
+                if (atMs > System.currentTimeMillis()) {
+                    // Geplant: Wecker stellen, damit die Meldung pünktlich kommt (auch ohne Netz).
+                    Alarms.set(c, uid, month, text, atMs);
+                    planned.add(uid);
+                    continue;
                 }
+                now.add(uid);
+                if (notify && !first && !seen.contains(uid)) show(c, month, uid, text);
             }
         }
-        p.edit().putStringSet("seen", now).putBoolean("init", true).apply();
+        // Wecker für zurückgezogene geplante Teaser wieder entfernen
+        for (String old : p.getStringSet("planned", new HashSet<>())) if (!planned.contains(old)) Alarms.cancel(c, old);
+        // Was der Wecker schon gemeldet hat, bleibt gesehen
+        for (String s : seen) if (!now.contains(s) && p.getStringSet("alarmed", new HashSet<>()).contains(s)) now.add(s);
+        p.edit().putStringSet("seen", now).putStringSet("planned", planned).putBoolean("init", true).apply();
+    }
+
+    /** Vom Wecker aufgerufen: einmalig melden und als gesehen merken. */
+    static synchronized void fromAlarm(Context c, String uid, int month, String text) {
+        SharedPreferences p = c.getSharedPreferences("teaser", Context.MODE_PRIVATE);
+        Set<String> seen = new HashSet<>(p.getStringSet("seen", new HashSet<>()));
+        if (seen.contains(uid)) return;
+        seen.add(uid);
+        Set<String> alarmed = new HashSet<>(p.getStringSet("alarmed", new HashSet<>()));
+        alarmed.add(uid);
+        p.edit().putStringSet("seen", seen).putStringSet("alarmed", alarmed).apply();
+        show(c, month, uid, text);
     }
 
     static JSONObject decrypt(String s) throws Exception {
@@ -110,7 +128,11 @@ final class Teasers {
         return new JSONObject(new String(plain, StandardCharsets.UTF_8));
     }
 
+    static final String[] DATES = {"18. Dezember", "30. Januar", "20. Februar", "26. März", "14. April", "7. Mai"};
+
     static void show(Context c, int month, String uid, String text) {
+        if (text == null || text.isEmpty()) text = "Schau gleich in die App 👀";
+        String date = month >= 1 && month <= DATES.length ? " · " + DATES[month - 1] : "";
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (nm == null) return;
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Neue Teaser", NotificationManager.IMPORTANCE_HIGH));
@@ -121,7 +143,7 @@ final class Teasers {
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification n = new Notification.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notify)
-                .setContentTitle((BuildConfig.TEST ? "Test · " : "") + "Neuer Teaser für Monat " + month + " 🎁")
+                .setContentTitle((BuildConfig.TEST ? "Test · " : "") + "🎁 Neuer Teaser · Monat " + month + date)
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setContentIntent(pi)

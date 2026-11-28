@@ -56,7 +56,28 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+        } else {
+            askBattery();
         }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        askBattery();
+    }
+
+    /** Einmal fragen, ob die App vom Energiesparen ausgenommen werden darf (sonst bremst Samsung die Hintergrundprüfung). */
+    private void askBattery() {
+        android.content.SharedPreferences p = getSharedPreferences("teaser", MODE_PRIVATE);
+        if (p.getBoolean("battery_asked", false)) return;
+        p.edit().putBoolean("battery_asked", true).apply();
+        android.os.PowerManager pm = getSystemService(android.os.PowerManager.class);
+        if (pm == null || pm.isIgnoringBatteryOptimizations(getPackageName())) return;
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + getPackageName())));
+        } catch (Exception ignored) { }
     }
 
     @Override
