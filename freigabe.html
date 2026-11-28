@@ -155,8 +155,10 @@ async function readDrafts() {
   const { data, sha } = await ghGet(F.drafts);
   return { sha, drafts: data.v ? await decrypt(data.v) : {} };
 }
+let knownUids = new Set();
 async function load() {
   drafts = (await readDrafts()).drafts;
+  knownUids = new Set(Object.values(drafts).flat().map(d => d.uid));
   const live = await readPublished(F.live), test = await readPublished(F.test);
   liveUids = live.uids; testUids = test.uids; planAt = {};
   for (const src of [test, live]) for (const list of Object.values(src.items)) for (const x of list) if (x.at) planAt[x.uid] = x.at;
@@ -170,10 +172,14 @@ function collect() {
 }
 async function saveDrafts() {
   collect();
-  const local = drafts, { sha } = await readDrafts();
+  const local = drafts, remote = await readDrafts(), { sha } = remote;
+  // Entwürfe, die seit dem Laden woanders dazugekommen sind, nicht überschreiben
+  for (const [id, list] of Object.entries(remote.drafts || {}))
+    for (const d of list) if (!knownUids.has(d.uid) && !(local[id] || []).some(x => x.uid === d.uid)) (local[id] = local[id] || []).push(d);
   for (const id of Object.keys(local)) local[id] = local[id].filter(d => d.text || d.rich || isLive(id, d.uid));
   await ghPut(F.drafts, { v: await encrypt(local) }, sha, "Entwürfe");
   drafts = local; store.set("dirty", "");
+  for (const list of Object.values(local)) for (const d of list) knownUids.add(d.uid);
 }
 function isLive(id, u) { return (liveUids[id] || []).includes(u); }
 function isTest(id, u) { return (testUids[id] || []).includes(u); }
