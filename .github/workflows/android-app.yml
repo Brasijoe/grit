@@ -33,8 +33,8 @@ jobs:
       - name: APKs einsammeln
         run: |
           mkdir out
-          cp android/app/build/outputs/apk/grit/release/app-grit-release.apk out/6-Monate.apk
-          cp android/app/build/outputs/apk/probe/release/app-probe-release.apk out/6-Monate-Test.apk
+          cp android/app/build/outputs/apk/grit/release/app-grit-release.apk out/Grits-Geburtstag.apk
+          cp android/app/build/outputs/apk/probe/release/app-probe-release.apk out/Grits-Geburtstag-Test.apk
       - uses: actions/upload-artifact@v4
         with:
           name: android-apps

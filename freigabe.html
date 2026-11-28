@@ -52,7 +52,7 @@ details summary { cursor: pointer; color: var(--muted); }
   <div id="list"></div>
   <div class="card">
     <div class="date">Test-App</div>
-    <p class="small">Teaser, die du testest, sieht nur die App „6 Monate Test“. Hier kannst du sie wieder leeren.</p>
+    <p class="small">Teaser, die du testest, sieht nur die App „Grits Geburtstag Test“. Hier kannst du sie wieder leeren.</p>
     <div class="btns"><button class="ghost" id="cleartest">Test-Teaser leeren</button></div>
   </div>
   <details class="card" id="setup">
@@ -253,7 +253,7 @@ $("list").addEventListener("click", e => {
   const at = pickedAt(u);
   if (at && !future(at)) { say("Der gewählte Zeitpunkt liegt in der Vergangenheit."); return; }
   if (act === "test") return run("Schickt an die Test-App …", async () => { await saveDrafts(); await publish(F.test, id, d, true, at); await load(); },
-    at ? `Für die Test-App geplant ✓ Erscheint dort ab ${fmtAt(at)} (Benachrichtigung meist innerhalb von 15–20 Min. danach).` : "An die Test-App geschickt ✓ Öffne „6 Monate Test“, oder warte auf die Benachrichtigung (meist innerhalb von 15–20 Min.).");
+    at ? `Für die Test-App geplant ✓ Erscheint dort ab ${fmtAt(at)} (Benachrichtigung meist innerhalb von 15–20 Min. danach).` : "An die Test-App geschickt ✓ Öffne „Grits Geburtstag Test“, oder warte auf die Benachrichtigung (meist innerhalb von 15–20 Min.).");
   if (act === "release") {
     if (!confirm(at ? `Diesen Teaser für ${fmtAt(at)} planen? Grit sieht ihn erst dann und bekommt dann eine Benachrichtigung.` : "Diesen Teaser jetzt für Grit freigeben? Sie bekommt eine Benachrichtigung.")) return;
     return run(at ? "Wird geplant …" : "Wird freigegeben …", async () => { await saveDrafts(); await publish(F.live, id, d, true, at); await load(); },
