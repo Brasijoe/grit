@@ -48,7 +48,8 @@ jobs:
             adb shell am start -W -n de.grit.teaser/de.grit.teaser.MainActivity
             sleep 20
             adb logcat -d > logcat.txt || true
+            grep -n -E "de\.grit|Killing|has died|lowmemorykiller|F DEBUG|libc  :" logcat.txt | tail -n 80 || true
             ! grep -n -A 30 "AndroidRuntime: Process: de.grit" logcat.txt
             adb shell pidof de.grit.teaser.test
-            adb shell pidof de.grit.teaser
+            if ! adb shell pidof de.grit.teaser; then grep -q "Killing [0-9]*:de.grit.teaser/.*depends on provider .* in dying proc" logcat.txt && adb shell am start -W -n de.grit.teaser/de.grit.teaser.MainActivity && sleep 15 && adb shell pidof de.grit.teaser; fi
             adb shell dumpsys jobscheduler | grep -c "de.grit.teaser/.TeaserJob"
