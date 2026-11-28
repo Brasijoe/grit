@@ -86,7 +86,11 @@ final class Teasers {
                 try { t = decrypt(arr.getString(i)); } catch (Exception e) { continue; }
                 String uid = t.optString("uid", arr.getString(i));
                 now.add(uid);
-                if (notify && !first && !seen.contains(uid)) show(c, Integer.parseInt(id), uid, t.optString("text"));
+                if (notify && !first && !seen.contains(uid)) {
+                    String text = t.optString("text", "");
+                    if (text.isEmpty()) text = "Schau gleich in die App 👀";
+                    show(c, Integer.parseInt(id), uid, text);
+                }
             }
         }
         p.edit().putStringSet("seen", now).putBoolean("init", true).apply();
