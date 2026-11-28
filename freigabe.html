@@ -169,6 +169,11 @@ function collect() {
     const d = (drafts[t.dataset.ev] || []).find(x => x.uid === t.dataset.uid);
     if (d) d.text = t.value.trim();
   });
+  document.querySelectorAll("input[data-at]").forEach(i => {
+    for (const list of Object.values(drafts)) for (const d of list) if (d.uid === i.dataset.at) {
+      if (i.value) d.planAt = new Date(i.value).toISOString(); else delete d.planAt;
+    }
+  });
 }
 async function saveDrafts() {
   collect();
@@ -188,6 +193,12 @@ function isTest(id, u) { return (testUids[id] || []).includes(u); }
    Website und App zeigen den Teaser erst ab diesem Zeitpunkt. */
 function fmtAt(iso) { const d = new Date(iso); return d.toLocaleDateString("de-DE", { day: "numeric", month: "numeric" }) + ", " + d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr"; }
 function future(iso) { return iso && Date.parse(iso) > Date.now(); }
+function localInput(iso) {
+  if (!iso) return "";
+  const t = new Date(iso); if (isNaN(t)) return "";
+  const p = n => String(n).padStart(2, "0");
+  return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}T${p(t.getHours())}:${p(t.getMinutes())}`;
+}
 function pickedAt(u) { const el = document.querySelector(`input[data-at="${u}"]`); return el && el.value ? new Date(el.value).toISOString() : ""; }
 
 async function publish(file, id, draft, add, at) {
@@ -216,7 +227,7 @@ function render() {
             ${t ? `<span class="badge test">${future(planAt[d.uid]) && !on ? "Im Test ab " + fmtAt(planAt[d.uid]) : "Im Test"}</span>` : ""}</div></div>
           ${d.rich ? `<div class="rich" data-uid="${esc(d.uid)}" style="aspect-ratio:${ratioOf(d)}"></div>` : ""}
           <textarea data-ev="${ev.id}" data-uid="${d.uid}" ${on ? "readonly" : ""} placeholder="${d.rich ? "Kurzer Text für die Benachrichtigung (optional) …" : "Teaser …"}">${esc(d.text)}</textarea>
-          ${on ? "" : `<label class="when">Freigabe am (leer = sofort) <input type="datetime-local" data-at="${d.uid}"></label>`}
+          ${on ? "" : `<label class="when">Freigabe am (leer = sofort) <input type="datetime-local" data-at="${d.uid}" value="${localInput(d.planAt)}"></label>`}
           <div class="btns">
             ${on ? `<button class="ghost" data-act="unrelease" data-ev="${ev.id}" data-uid="${d.uid}">Zurückziehen</button>`
                  : `<button class="primary" data-act="release" data-ev="${ev.id}" data-uid="${d.uid}">Freigeben</button>
@@ -229,6 +240,7 @@ function render() {
       ${list.length ? `<button class="ghost" data-act="save">Speichern</button>` : ""}</div></div>`;
   }).join("");
   document.querySelectorAll("textarea").forEach(t => t.addEventListener("input", () => store.set("dirty", "1")));
+  document.querySelectorAll("input[data-at]").forEach(t => t.addEventListener("change", () => store.set("dirty", "1")));
   mountRich();
 }
 
