@@ -33,13 +33,13 @@ android {
         grit {
             dimension "mode"
             buildConfigField "boolean", "TEST", "false"
-            resValue "string", "app_name", "6 Monate"
+            resValue "string", "app_name", "Grits Geburtstag"
         }
         probe {
             dimension "mode"
             applicationIdSuffix ".test"
             buildConfigField "boolean", "TEST", "true"
-            resValue "string", "app_name", "6 Monate Test"
+            resValue "string", "app_name", "Grits Geburtstag Test"
         }
     }
 
