@@ -84,6 +84,11 @@ final class Teasers {
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject t;
                 try { t = decrypt(arr.getString(i)); } catch (Exception e) { continue; }
+                String at = t.optString("at", "");
+                if (!at.isEmpty()) {
+                    try { if (java.time.Instant.parse(at).isAfter(java.time.Instant.now())) continue; }
+                    catch (Exception ignored) { /* unlesbarer Zeitpunkt: sofort zeigen */ }
+                }
                 String uid = t.optString("uid", arr.getString(i));
                 now.add(uid);
                 if (notify && !first && !seen.contains(uid)) {
