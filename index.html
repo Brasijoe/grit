@@ -224,7 +224,7 @@ async function loadTeasers() {
         try {
           const d = await decrypt(secret, appKey);
           if (d.at && Date.parse(d.at) > Date.now()) continue; /* geplant, noch nicht dran */
-          if (d.text || d.rich) (next[id] = next[id] || []).push({ uid: d.uid || "", text: d.text || "", rich: d.rich ? d.uid : null, ratio: d.ratio || "" });
+          if (d.text || d.rich) (next[id] = next[id] || []).push({ uid: (d.uid || "") + (d.rel ? ":" + d.rel : ""), text: d.text || "", rich: d.rich ? d.uid : null, ratio: d.ratio || "" });
         } catch (e) {}
       }
     }

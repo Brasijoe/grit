@@ -56,7 +56,10 @@ final class Teasers {
 
     /**
      * Lädt die Teaser. Neue (noch nicht gesehene) werden gemeldet, wenn notify true ist.
-     * Beim allerersten Mal wird nichts gemeldet, nur gemerkt.
+     * notify false = App ist offen: Teaser gilt als gesehen, ohne Meldung.
+     * Ein Teaser zählt als neu, wenn er neu freigegeben wurde (uid + Freigabezeitpunkt),
+     * also auch nach Zurückziehen und erneutem Freigeben. Solange Benachrichtigungen
+     * nicht erlaubt sind, bleibt er offen und wird gemeldet, sobald sie erlaubt sind.
      */
     static synchronized void check(Context c, boolean notify) throws Exception {
         if (BuildConfig.APP_KEY.isEmpty()) return;
@@ -73,7 +76,7 @@ final class Teasers {
 
         JSONObject all = new JSONObject(body);
         SharedPreferences p = c.getSharedPreferences("teaser", Context.MODE_PRIVATE);
-        boolean first = !p.getBoolean("init", false);
+        boolean canNotify = canNotify(c);
         Set<String> seen = new HashSet<>(p.getStringSet("seen", new HashSet<>()));
         Set<String> now = new HashSet<>(), planned = new HashSet<>();
         Iterator<String> it = all.keys();
@@ -85,6 +88,8 @@ final class Teasers {
                 JSONObject t;
                 try { t = decrypt(arr.getString(i)); } catch (Exception e) { continue; }
                 String uid = t.optString("uid", arr.getString(i));
+                String rel = t.optString("rel", "");
+                String key = rel.isEmpty() ? uid : uid + ":" + rel;
                 String text = t.optString("text", "");
                 int month = Integer.parseInt(id);
                 long atMs = 0;
@@ -92,19 +97,21 @@ final class Teasers {
                 catch (Exception ignored) { /* unlesbarer Zeitpunkt: sofort zeigen */ }
                 if (atMs > System.currentTimeMillis()) {
                     // Geplant: Wecker stellen, damit die Meldung pünktlich kommt (auch ohne Netz).
-                    Alarms.set(c, uid, month, text, atMs);
-                    planned.add(uid);
+                    Alarms.set(c, key, month, text, atMs);
+                    planned.add(key);
                     continue;
                 }
-                now.add(uid);
-                if (notify && !first && !seen.contains(uid)) show(c, month, uid, text);
+                if (seen.contains(key) || !notify) { now.add(key); continue; }
+                if (!canNotify) continue; // offen lassen, bis Benachrichtigungen erlaubt sind
+                show(c, month, uid, text);
+                now.add(key);
             }
         }
         // Wecker für zurückgezogene geplante Teaser wieder entfernen
         for (String old : p.getStringSet("planned", new HashSet<>())) if (!planned.contains(old)) Alarms.cancel(c, old);
         // Was der Wecker schon gemeldet hat, bleibt gesehen
         for (String s : seen) if (!now.contains(s) && p.getStringSet("alarmed", new HashSet<>()).contains(s)) now.add(s);
-        p.edit().putStringSet("seen", now).putStringSet("planned", planned).putBoolean("init", true).apply();
+        p.edit().putStringSet("seen", now).putStringSet("planned", planned).apply();
     }
 
     /** Vom Wecker aufgerufen: einmalig melden und als gesehen merken. */
@@ -112,11 +119,20 @@ final class Teasers {
         SharedPreferences p = c.getSharedPreferences("teaser", Context.MODE_PRIVATE);
         Set<String> seen = new HashSet<>(p.getStringSet("seen", new HashSet<>()));
         if (seen.contains(uid)) return;
+        if (!canNotify(c)) return; // die nächste Prüfung meldet ihn, sobald es erlaubt ist
         seen.add(uid);
         Set<String> alarmed = new HashSet<>(p.getStringSet("alarmed", new HashSet<>()));
         alarmed.add(uid);
         p.edit().putStringSet("seen", seen).putStringSet("alarmed", alarmed).apply();
         show(c, month, uid, text);
+    }
+
+    static boolean canNotify(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm == null || !nm.areNotificationsEnabled()) return false;
+        if (android.os.Build.VERSION.SDK_INT >= 33
+                && c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) return false;
+        return true;
     }
 
     static JSONObject decrypt(String s) throws Exception {
@@ -149,7 +165,7 @@ final class Teasers {
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .build();
-        try { nm.notify(uid.hashCode(), n); } catch (SecurityException ignored) { /* Benachrichtigungen nicht erlaubt */ }
+        try { nm.notify(uid.split(":")[0].hashCode(), n); } catch (SecurityException ignored) { /* Benachrichtigungen nicht erlaubt */ }
     }
 
     private static byte[] readAll(InputStream in) throws IOException {

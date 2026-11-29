@@ -208,6 +208,7 @@ async function publish(file, id, draft, add, at) {
     const entry = { uid: draft.uid, id: Number(id), text: draft.text };
     if (draft.rich) { entry.rich = true; entry.ratio = draft.ratio || ""; }
     if (at) entry.at = at;
+    entry.rel = new Date().toISOString(); // jede Freigabe zählt in der App als neu
     list.push(await encrypt(entry));
   }
   if (list.length) data[id] = list; else delete data[id];
