@@ -61,7 +61,14 @@ final class Teasers {
      * also auch nach Zurückziehen und erneutem Freigeben. Solange Benachrichtigungen
      * nicht erlaubt sind, bleibt er offen und wird gemeldet, sobald sie erlaubt sind.
      */
-    static synchronized void check(Context c, boolean notify) throws Exception {
+    static void check(Context c, boolean notify) throws Exception { check(c, notify, notify ? "Hintergrund" : "App offen"); }
+
+    static synchronized void check(Context c, boolean notify, String src) throws Exception {
+        try { checkInner(c, notify, src); }
+        catch (Exception e) { log(c, src + ": Fehler " + e.getClass().getSimpleName() + " " + e.getMessage()); throw e; }
+    }
+
+    private static void checkInner(Context c, boolean notify, String src) throws Exception {
         if (BuildConfig.APP_KEY.isEmpty()) return;
         URL url = new URL(BuildConfig.SITE + file() + "?t=" + System.currentTimeMillis());
         HttpURLConnection con = (HttpURLConnection) url.openConnection();
@@ -69,7 +76,7 @@ final class Teasers {
         con.setConnectTimeout(15000);
         con.setReadTimeout(15000);
         int code = con.getResponseCode();
-        if (code == 404) return;
+        if (code == 404) { log(c, src + ": keine Teaser-Datei"); return; }
         if (code != 200) throw new IOException("HTTP " + code);
         String body;
         try (InputStream in = con.getInputStream()) { body = new String(readAll(in), StandardCharsets.UTF_8); }
@@ -79,6 +86,7 @@ final class Teasers {
         boolean canNotify = canNotify(c);
         Set<String> seen = new HashSet<>(p.getStringSet("seen", new HashSet<>()));
         Set<String> now = new HashSet<>(), planned = new HashSet<>();
+        int total = 0, shown = 0, waiting = 0, marked = 0;
         Iterator<String> it = all.keys();
         while (it.hasNext()) {
             String id = it.next();
@@ -87,6 +95,7 @@ final class Teasers {
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject t;
                 try { t = decrypt(arr.getString(i)); } catch (Exception e) { continue; }
+                total++;
                 String uid = t.optString("uid", arr.getString(i));
                 String rel = t.optString("rel", "");
                 String key = rel.isEmpty() ? uid : uid + ":" + rel;
@@ -101,10 +110,12 @@ final class Teasers {
                     planned.add(key);
                     continue;
                 }
-                if (seen.contains(key) || !notify) { now.add(key); continue; }
-                if (!canNotify) continue; // offen lassen, bis Benachrichtigungen erlaubt sind
+                if (seen.contains(key)) { now.add(key); continue; }
+                if (!notify) { now.add(key); marked++; continue; }
+                if (!canNotify) { waiting++; continue; } // offen lassen, bis Benachrichtigungen erlaubt sind
                 show(c, month, uid, text);
                 now.add(key);
+                shown++;
             }
         }
         // Wecker für zurückgezogene geplante Teaser wieder entfernen
@@ -112,6 +123,25 @@ final class Teasers {
         // Was der Wecker schon gemeldet hat, bleibt gesehen
         for (String s : seen) if (!now.contains(s) && p.getStringSet("alarmed", new HashSet<>()).contains(s)) now.add(s);
         p.edit().putStringSet("seen", now).putStringSet("planned", planned).apply();
+        String r = src + ": " + total + " Teaser";
+        if (shown > 0) r += ", " + shown + " gemeldet";
+        if (marked > 0) r += ", " + marked + " neu, beim Öffnen gesehen";
+        if (waiting > 0) r += ", " + waiting + " warten (Benachrichtigungen aus)";
+        if (!planned.isEmpty()) r += ", " + planned.size() + " geplant";
+        if (shown + marked + waiting == 0) r += ", nichts Neues";
+        log(c, r);
+    }
+
+    /** Kurzes Protokoll für die Status-Ansicht (die letzten 25 Einträge). */
+    static synchronized void log(Context c, String msg) {
+        SharedPreferences p = c.getSharedPreferences("teaser", Context.MODE_PRIVATE);
+        JSONArray a;
+        try { a = new JSONArray(p.getString("log", "[]")); } catch (Exception e) { a = new JSONArray(); }
+        String ts = new java.text.SimpleDateFormat("dd.MM. HH:mm:ss", java.util.Locale.GERMANY).format(new java.util.Date());
+        JSONArray b = new JSONArray();
+        b.put(ts + "  " + msg);
+        for (int i = 0; i < a.length() && b.length() < 25; i++) b.put(a.optString(i));
+        p.edit().putString("log", b.toString()).apply();
     }
 
     /** Vom Wecker aufgerufen: einmalig melden und als gesehen merken. */
@@ -119,7 +149,8 @@ final class Teasers {
         SharedPreferences p = c.getSharedPreferences("teaser", Context.MODE_PRIVATE);
         Set<String> seen = new HashSet<>(p.getStringSet("seen", new HashSet<>()));
         if (seen.contains(uid)) return;
-        if (!canNotify(c)) return; // die nächste Prüfung meldet ihn, sobald es erlaubt ist
+        if (!canNotify(c)) { log(c, "Wecker: Benachrichtigungen aus, wartet"); return; } // die nächste Prüfung meldet ihn, sobald es erlaubt ist
+        log(c, "Wecker: Teaser gemeldet");
         seen.add(uid);
         Set<String> alarmed = new HashSet<>(p.getStringSet("alarmed", new HashSet<>()));
         alarmed.add(uid);
@@ -159,13 +190,13 @@ final class Teasers {
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification n = new Notification.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notify)
-                .setContentTitle((BuildConfig.TEST ? "Test · " : "") + "🎁 Neuer Teaser · Monat " + month + date)
+                .setContentTitle((BuildConfig.TEST ? "Test · " : "") + (month == 0 ? "🔔 Testbenachrichtigung" : "🎁 Neuer Teaser · Monat " + month + date))
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .build();
-        try { nm.notify(uid.split(":")[0].hashCode(), n); } catch (SecurityException ignored) { /* Benachrichtigungen nicht erlaubt */ }
+        try { nm.notify(uid.split(":")[0].hashCode(), n); } catch (SecurityException e) { log(c, "Meldung abgelehnt: " + e.getMessage()); }
     }
 
     private static byte[] readAll(InputStream in) throws IOException {
