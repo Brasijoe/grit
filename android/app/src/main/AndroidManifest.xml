@@ -23,10 +23,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".StatusActivity"
+            android:label="Status"
+            android:exported="true" />
         <service
             android:name=".TeaserJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <provider
+            android:name=".DateiProvider"
+            android:authorities="${applicationId}.dateien"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <receiver android:name=".Alarms" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter>
