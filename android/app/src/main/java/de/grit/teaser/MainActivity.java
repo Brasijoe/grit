@@ -29,6 +29,7 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        web.addJavascriptInterface(new Anhang(this), "GritApp");
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
@@ -53,6 +54,7 @@ public class MainActivity extends Activity {
         }
 
         Teasers.schedule(this);
+        addStatusShortcut();
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
@@ -65,6 +67,21 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
         askBattery();
+    }
+
+    /** Langes Drücken auf das App-Symbol zeigt „Status“ (Benachrichtigungen, letzte Prüfungen). */
+    private void addStatusShortcut() {
+        try {
+            android.content.pm.ShortcutManager sm = getSystemService(android.content.pm.ShortcutManager.class);
+            if (sm == null) return;
+            Intent i = new Intent(this, StatusActivity.class).setAction(Intent.ACTION_VIEW);
+            sm.setDynamicShortcuts(java.util.Collections.singletonList(
+                    new android.content.pm.ShortcutInfo.Builder(this, "status")
+                            .setShortLabel("Status")
+                            .setLongLabel("Status der Benachrichtigungen")
+                            .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_notify))
+                            .setIntent(i).build()));
+        } catch (Exception ignored) { }
     }
 
     /** Einmal fragen, ob die App vom Energiesparen ausgenommen werden darf (sonst bremst Samsung die Hintergrundprüfung). */
@@ -93,7 +110,7 @@ public class MainActivity extends Activity {
         // Grit-App: was sie beim Öffnen sieht, gilt als gesehen (keine doppelte Meldung).
         // Test-App: meldet neue Teaser auch beim Öffnen, damit du nicht 15 Minuten warten musst.
         new Thread(() -> {
-            try { Teasers.check(this, BuildConfig.TEST); } catch (Exception ignored) { }
+            try { Teasers.check(this, BuildConfig.TEST, BuildConfig.TEST ? "App offen (Test meldet)" : "App offen"); } catch (Exception ignored) { }
         }).start();
     }
 

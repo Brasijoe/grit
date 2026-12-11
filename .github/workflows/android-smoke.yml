@@ -53,3 +53,11 @@ jobs:
             if ! adb shell pidof de.grit.teaser.test; then grep -q "Killing [0-9]*:de.grit.teaser.test/.*depends on provider .* in dying proc" logcat.txt && adb shell am start -W -n de.grit.teaser.test/de.grit.teaser.MainActivity && sleep 15 && adb shell pidof de.grit.teaser.test; fi
             if ! adb shell pidof de.grit.teaser; then grep -q "Killing [0-9]*:de.grit.teaser/.*depends on provider .* in dying proc" logcat.txt && adb shell am start -W -n de.grit.teaser/de.grit.teaser.MainActivity && sleep 15 && adb shell pidof de.grit.teaser; fi
             adb shell dumpsys jobscheduler | grep -c "de.grit.teaser/.TeaserJob"
+            adb logcat -c
+            adb shell am start -W -n de.grit.teaser.test/de.grit.teaser.StatusActivity
+            sleep 5
+            adb shell input tap 540 1200 || true
+            sleep 5
+            adb logcat -d > status.txt || true
+            ! grep -n -A 30 "AndroidRuntime: Process: de.grit" status.txt
+            adb shell dumpsys activity activities | grep -m1 "StatusActivity"
