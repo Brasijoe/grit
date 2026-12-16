@@ -64,9 +64,7 @@ jobs:
             adb shell am start -W -n de.grit.teaser.test/de.grit.teaser.MainActivity
             sleep 15
             adb shell cat /proc/net/unix | grep -i devtools || true
-            SOCK=$(adb shell cat /proc/net/unix | grep -o 'webview_devtools_remote_[0-9]*' | head -1)
-            echo "socket: $SOCK"
-            adb forward tcp:9222 localabstract:$SOCK
+            P=$(adb shell pidof de.grit.teaser.test | tr -d '\r'); echo "test-app pid $P"; adb forward tcp:9222 localabstract:webview_devtools_remote_$P
             python3 -m pip install -q websocket-client
             adb logcat -c
             python3 .github/scripts/webview_bridge.py
