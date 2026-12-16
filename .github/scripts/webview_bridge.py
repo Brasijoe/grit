@@ -7,7 +7,7 @@ for i in range(10):
 else: raise SystemExit("DevTools der WebView nicht erreichbar")
 print([(p.get("type"), p.get("url", "")[:60]) for p in pages])
 page = next(p for p in pages if p.get("type") == "page")
-ws = websocket.create_connection(page["webSocketDebuggerUrl"], timeout=20)
+ws = websocket.create_connection(page["webSocketDebuggerUrl"], timeout=20, suppress_origin=True)
 def ev(expr):
     ws.send(json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": expr, "returnByValue": True}}))
     while True:
