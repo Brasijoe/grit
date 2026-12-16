@@ -20,15 +20,20 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /** Von der Website aufgerufen (window.GritApp.openFile): lädt einen verschlüsselten Anhang, entschlüsselt ihn und öffnet ihn. */
-final class Anhang {
+public final class Anhang {
     private final Activity a;
     private volatile boolean busy = false;
 
-    Anhang(Activity a) { this.a = a; }
+    public Anhang(Activity a) { this.a = a; }
+
+    @JavascriptInterface
+    public boolean ready() { return true; }
 
     @JavascriptInterface
     public void openFile(String fid, String name, String mime) {
-        if (fid == null || !fid.matches("[A-Za-z0-9_-]{6,40}") || busy) return;
+        Teasers.log(a, "Anhang öffnen: " + name);
+        if (fid == null || !fid.matches("[A-Za-z0-9_-]{6,40}")) { Teasers.log(a, "Anhang: ungültige Kennung"); return; }
+        if (busy) return;
         busy = true;
         a.runOnUiThread(() -> Toast.makeText(a, "Wird geöffnet …", Toast.LENGTH_SHORT).show());
         new Thread(() -> {
@@ -36,6 +41,7 @@ final class Anhang {
                 File f = fetch(fid, safeName(name));
                 open(f, mimeOf(f.getName(), mime));
             } catch (Exception e) {
+                Teasers.log(a, "Anhang Fehler: " + e.getClass().getSimpleName() + " " + e.getMessage());
                 a.runOnUiThread(() -> Toast.makeText(a, "Die Datei konnte nicht geladen werden.", Toast.LENGTH_LONG).show());
             } finally { busy = false; }
         }).start();
@@ -85,9 +91,10 @@ final class Anhang {
         Intent send = new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         a.runOnUiThread(() -> {
             try { a.startActivity(Intent.createChooser(view, "Öffnen mit")); }
-            catch (ActivityNotFoundException e) {
+            catch (Exception e) {
+                Teasers.log(a, "Anhang: keine App zum Öffnen (" + mime + ")");
                 try { a.startActivity(Intent.createChooser(send, "Speichern oder teilen")); }
-                catch (ActivityNotFoundException e2) { Toast.makeText(a, "Keine App zum Öffnen gefunden.", Toast.LENGTH_LONG).show(); }
+                catch (Exception e2) { Toast.makeText(a, "Keine App zum Öffnen gefunden.", Toast.LENGTH_LONG).show(); }
             }
         });
     }
