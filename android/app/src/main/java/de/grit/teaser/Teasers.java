@@ -134,6 +134,7 @@ final class Teasers {
 
     /** Kurzes Protokoll für die Status-Ansicht (die letzten 25 Einträge). */
     static synchronized void log(Context c, String msg) {
+        android.util.Log.i("GritTeaser", msg);
         SharedPreferences p = c.getSharedPreferences("teaser", Context.MODE_PRIVATE);
         JSONArray a;
         try { a = new JSONArray(p.getString("log", "[]")); } catch (Exception e) { a = new JSONArray(); }

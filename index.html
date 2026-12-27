@@ -260,7 +260,14 @@ function filesBox(t) {
     return `<button type="button" class="file" data-fid="${esc(f.fid)}"><span class="th"${th}>${th ? "" : fileIcon(f)}</span><span class="lb">${esc(f.label || f.name || "Datei")}<span class="op">Öffnen</span></span></button>`; }).join("")}</div>`;
 }
 async function openFile(f, btn) {
-  if (window.GritApp && window.GritApp.openFile) { window.GritApp.openFile(f.fid, f.name || "Datei", f.mime || ""); return; }
+  if (window.GritApp && window.GritApp.openFile) {
+    const op = btn.querySelector(".op");
+    try { window.GritApp.openFile(f.fid, f.name || "Datei", f.mime || ""); if (op) { op.textContent = "Wird geöffnet …"; setTimeout(() => op.textContent = "Öffnen", 4000); } }
+    catch (e) { if (op) op.textContent = "Konnte nicht geöffnet werden"; }
+    return;
+  }
+  /* App ohne Datei-Funktion (alte Version): Downloads gehen dort nicht */
+  if (/; wv\)/.test(navigator.userAgent)) { const op = btn.querySelector(".op"); if (op) op.textContent = "Bitte App aktualisieren"; return; }
   btn.setAttribute("aria-busy", "true");
   try {
     const res = await fetch("dateien/" + f.fid + ".bin", { cache: "no-store" });
