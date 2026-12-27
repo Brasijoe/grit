@@ -64,11 +64,16 @@ details summary { cursor: pointer; color: var(--muted); }
   </div>
   <details class="card" id="setup">
     <summary>Einrichtung</summary>
+    <form id="setupform" action="#" method="post">
+    <input type="text" name="username" autocomplete="username" value="Grit-Freigabe" hidden>
     <label for="key">App-Schlüssel</label>
-    <input id="key" autocomplete="off" spellcheck="false">
+    <input id="key" name="appkey" autocomplete="off" spellcheck="false">
     <label for="tok">GitHub-Token (nur Repo „grit“, Recht „Contents: Read and write“)</label>
-    <input id="tok" type="password" autocomplete="off" spellcheck="false">
-    <div class="btns"><button class="primary" id="save">Speichern</button></div>
+    <input id="tok" name="password" type="password" autocomplete="current-password" spellcheck="false">
+    <div class="btns"><button class="primary" id="save" type="submit">Speichern</button></div>
+    </form>
+    <p class="small">Musst du beides immer wieder eingeben? Dann löscht dein Browser die gespeicherten Daten (z. B. privater Tab, Link aus WhatsApp geöffnet oder „Daten beim Schließen löschen“). Am sichersten: Zugangslink kopieren und als Lesezeichen oder auf dem Startbildschirm speichern. Er enthält Schlüssel und Token, also nicht weitergeben.</p>
+    <div class="btns"><button class="ghost" id="zlink" type="button">Zugangslink kopieren</button></div>
   </details>
 </main>
 <input type="file" id="picker" hidden>
@@ -87,7 +92,9 @@ const $ = id => document.getElementById(id);
 const store = {
   get(k) { try { return localStorage.getItem("grit-admin-" + k) || ""; } catch (e) { return ""; } },
   set(k, v) { try { localStorage.setItem("grit-admin-" + k, v); } catch (e) {} },
+  ok() { try { localStorage.setItem("grit-admin-probe", "1"); const r = localStorage.getItem("grit-admin-probe") === "1"; localStorage.removeItem("grit-admin-probe"); return r; } catch (e) { return false; } },
 };
+const STORE_WARN = " Achtung: Dieser Browser speichert nichts dauerhaft (privater Tab oder in einer anderen App geöffnet?). Nimm am besten den Zugangslink unter Einrichtung.";
 /* drafts = {eventId: [{uid, text}]}, liveUids/testUids = {eventId: [uid]} */
 let drafts = {}, liveUids = {}, testUids = {}, planAt = {};
 
@@ -382,14 +389,30 @@ $("picker").addEventListener("change", () => {
   run("Lädt Datei hoch …", () => attach(p.dataset.ev, d, file), "Datei angehängt ✓ Die Bezeichnung kannst du ändern, dann Speichern. Sichtbar wird sie für Grit erst mit der Freigabe.");
 });
 $("cleartest").addEventListener("click", () => run("Leert …", async () => { const { sha } = await ghGet(F.test); await ghPut(F.test, {}, sha, "Test"); await load(); }, "Test-Teaser geleert ✓"));
-$("save").addEventListener("click", () => { store.set("key", $("key").value.trim()); store.set("tok", $("tok").value.trim()); start(); });
+$("setupform").addEventListener("submit", e => {
+  e.preventDefault();
+  store.set("key", $("key").value.trim()); store.set("tok", $("tok").value.trim());
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  start();
+});
+$("zlink").addEventListener("click", async () => {
+  const k = $("key").value.trim(), t = $("tok").value.trim();
+  if (!k || !t) { say("Erst App-Schlüssel und Token eintragen."); return; }
+  const url = location.origin + location.pathname + "#z=" + k + "~" + t;
+  try { await navigator.clipboard.writeText(url); say("Zugangslink kopiert ✓ Öffne ihn einmal im Browser und speichere ihn als Lesezeichen oder über „Zum Startbildschirm“. Darüber geht die Seite dann immer ohne Eingabe auf."); }
+  catch (e) { prompt("Zugangslink kopieren:", url); }
+});
 window.addEventListener("beforeunload", e => { if (store.get("dirty")) { e.preventDefault(); e.returnValue = ""; } });
 
 async function start() {
+  let z = null;
+  const zm = location.hash.match(/^#z=([A-Za-z0-9_-]{40,})~([A-Za-z0-9_]{20,})$/);
+  if (zm) { z = { key: zm[1], tok: zm[2] }; store.set("key", z.key); store.set("tok", z.tok); history.replaceState(null, "", location.pathname); }
   const m = location.hash.match(/^#([A-Za-z0-9_-]{40,})$/);
   if (m) { store.set("key", m[1]); history.replaceState(null, "", location.pathname); }
+  if (z) { if (!store.get("key")) store.get = (k => ({ key: z.key, tok: z.tok })[k] || ""); }
   $("key").value = store.get("key"); $("tok").value = store.get("tok");
-  if (!store.get("key") || !store.get("tok")) { $("setup").open = true; say("Einmalig einrichten: App-Schlüssel und GitHub-Token eintragen."); render(); return; }
+  if (!store.get("key") || !store.get("tok")) { $("setup").open = true; say("Einmalig einrichten: App-Schlüssel und GitHub-Token eintragen." + (store.ok() ? "" : STORE_WARN)); render(); return; }
   try { await aesKey("encrypt"); } catch (e) { $("setup").open = true; say("Der App-Schlüssel stimmt nicht."); return; }
   say("Lädt …");
   try { await load(); $("setup").open = false; say(""); }
